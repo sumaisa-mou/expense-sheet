@@ -178,6 +178,29 @@ export default function OtherApp() {
   // Live figures, ignored while a different month is still loading.
   const live = data?.live.month === month ? data.live : null;
 
+  // Waste warning for the viewed month: where most Other money went.
+  const waste = (() => {
+    if (!live || !data || live.otherTotal <= 0) return null;
+    const byCat = new Map<string, { category: string; total: number; count: number }>();
+    for (const e of data.entries) {
+      const name = e.category.trim() || "Uncategorised";
+      const key = name.toLowerCase();
+      const cur = byCat.get(key) ?? { category: name, total: 0, count: 0 };
+      cur.total += e.amount;
+      cur.count += 1;
+      byCat.set(key, cur);
+    }
+    const top = [...byCat.values()].sort((a, b) => b.total - a.total)[0];
+    if (!top) return null;
+    const prev = data.months.find((m) => m.month === shiftMonth(month, -1));
+    return {
+      top,
+      topShare: Math.round((top.total / live.otherTotal) * 100),
+      ofTotal: live.total > 0 ? Math.round((live.otherTotal / live.total) * 100) : 0,
+      prevOther: prev?.otherTotal ?? null,
+    };
+  })();
+
   return (
     <main className="flex-1 pb-10">
       {error ? (
@@ -247,7 +270,8 @@ export default function OtherApp() {
       </div>
 
       {/* Headline: month total (sheet + other) */}
-      <section className="mb-5 rounded-2xl bg-zinc-900 p-6 text-white shadow-sm dark:bg-white dark:text-zinc-900">
+      <section className="mb-5 flex flex-col gap-5 rounded-2xl bg-zinc-900 p-6 text-white shadow-sm md:flex-row md:items-stretch dark:bg-white dark:text-zinc-900">
+        <div className="min-w-0 flex-1">
         <p className="text-xs font-medium uppercase tracking-wide opacity-70">
           {getMonthLabel(month)} total
         </p>
@@ -271,6 +295,54 @@ export default function OtherApp() {
             </p>
           </div>
         </div>
+        </div>
+
+        {/* Right: waste warning — where most Other money went this month. */}
+        {live ? (
+          waste ? (
+            <div
+              role="alert"
+              className="rounded-xl border border-red-400/40 bg-red-500/15 p-4 text-sm md:w-80 md:shrink-0 dark:border-red-300 dark:bg-red-50 dark:text-red-900"
+            >
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-red-300 dark:text-red-700">
+                ⚠ Wasted most on
+              </p>
+              <p className="mt-1 truncate text-xl font-bold">{waste.top.category}</p>
+              <p className="tabular-nums">
+                {formatBDT(waste.top.total)}{" "}
+                <span className="opacity-70">
+                  · {waste.top.count}× · {waste.topShare}% of Other
+                </span>
+              </p>
+              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/15 dark:bg-red-200">
+                <div
+                  className="h-full rounded-full bg-red-400 dark:bg-red-600"
+                  style={{ width: `${Math.min(100, waste.ofTotal)}%` }}
+                />
+              </div>
+              <p className="mt-1.5 text-xs opacity-80">
+                Other is {waste.ofTotal}% of everything you spent this month.
+              </p>
+              {waste.prevOther !== null ? (
+                <p className="mt-1 text-xs font-medium">
+                  {live.otherTotal > waste.prevOther
+                    ? `↑ ${formatBDT(live.otherTotal - waste.prevOther, false)} more than last month. Slow down.`
+                    : live.otherTotal < waste.prevOther
+                      ? `↓ ${formatBDT(waste.prevOther - live.otherTotal, false)} less than last month. Keep going!`
+                      : "Same as last month."}
+                </p>
+              ) : null}
+            </div>
+          ) : (
+            <div className="rounded-xl border border-emerald-400/40 bg-emerald-500/15 p-4 text-sm md:w-80 md:shrink-0 dark:border-emerald-300 dark:bg-emerald-50 dark:text-emerald-900">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-300 dark:text-emerald-700">
+                ✓ No waste yet
+              </p>
+              <p className="mt-1 font-semibold">Nothing spent on Other this month.</p>
+              <p className="mt-1 text-xs opacity-80">Keep it at ৳0.</p>
+            </div>
+          )
+        ) : null}
       </section>
 
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
